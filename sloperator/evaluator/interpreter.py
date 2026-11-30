@@ -59,9 +59,9 @@ class Interpreter:
 
     def execute(self, statement: Stmt) -> None:
         match statement:
-            case VarDecl(name, initializer, mutable):
+            case VarDecl(name, initializer, mutable, keyword):
                 value = self.evaluate(initializer)
-                self.environment.declare(name.lexeme, value, mutable, name.line)
+                self.environment.declare(name.lexeme, value, mutable, name.line, keyword.lexeme)
             case Assign(name, _, value_expr):
                 value = self.evaluate(value_expr)
                 self.environment.assign(name.lexeme, value, name.line)
@@ -174,7 +174,9 @@ class Interpreter:
             case TokenType.STAR:
                 return left * right
             case TokenType.SLASH:
-                return left // right
+                if right == 0:
+                    raise SlopRuntimeError(operator.line, "division by zero")
+                return truncating_divide(left, right)
             case TokenType.LESS:
                 return left < right
             case TokenType.LESS_EQUAL:
@@ -244,3 +246,11 @@ class Interpreter:
 
 def is_number(value: Value) -> TypeIs[int]:
     return isinstance(value, int) and not isinstance(value, bool)
+
+
+def truncating_divide(dividend: int, divisor: int) -> int:
+    """Integer division that truncates toward zero, like C, rather than flooring."""
+    quotient = dividend // divisor
+    if quotient < 0 and quotient * divisor != dividend:
+        quotient += 1
+    return quotient
