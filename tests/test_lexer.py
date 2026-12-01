@@ -85,3 +85,12 @@ def test_lexical_errors(source: str, line: int, message: str):
     assert info.value.line == line
     assert info.value.message == message
     assert str(info.value) == f"SlopLang lexical error at line {line}: {message}"
+
+
+def test_comment_does_not_shift_line_numbers():
+    # Regression: a comment used to consume its newline without counting it,
+    # so errors on the following line were reported one line too early.
+    with pytest.raises(LexicalError) as info:
+        tokenize("— a comment\n@ ")
+    assert info.value.line == 2
+    assert info.value.message == "unexpected character '@'"
