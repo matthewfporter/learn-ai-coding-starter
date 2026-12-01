@@ -235,6 +235,22 @@ hallucinate(n)✨"""
     assert run(source) == "1267650600228229401496703205376\n"
 
 
+def test_identifiers_allow_digits_after_the_first_character():
+    source = """clanker add2(base2, increment2) {
+    ship base2 + increment2✨
+}
+slop score2 = 40✨
+score2 = score2 + 2✨
+hallucinate(add2(score2, 1))✨"""
+    assert run(source) == "43\n"
+
+
+def test_identifiers_cannot_start_with_a_digit():
+    assert fails("slop 2score = 40✨") == (
+        "SlopLang syntax error at line 1: expected a variable name after 'slop', found '2'"
+    )
+
+
 def test_empty_program_produces_nothing():
     result = run_source("— nothing but a comment\n")
     assert (result.stdout, result.stderr, result.exit_code) == ("", "", 0)

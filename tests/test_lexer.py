@@ -58,6 +58,23 @@ def test_loadbearing_is_a_keyword():
     ]
 
 
+def test_identifiers_may_contain_digits_after_the_first_character():
+    tokens = tokenize("score2 _x9 a1B")
+    assert [(token.type, token.lexeme) for token in tokens[:-1]] == [
+        (TokenType.IDENTIFIER, "score2"),
+        (TokenType.IDENTIFIER, "_x9"),
+        (TokenType.IDENTIFIER, "a1B"),
+    ]
+
+
+def test_identifiers_cannot_start_with_a_digit():
+    tokens = tokenize("1score")
+    assert [(token.type, token.lexeme) for token in tokens[:-1]] == [
+        (TokenType.NUMBER, "1"),
+        (TokenType.IDENTIFIER, "score"),
+    ]
+
+
 def test_string_may_contain_em_dash_and_opening_quote():
     assert tokenize("“x — “y”")[0].literal == "x — “y"
 

@@ -82,11 +82,11 @@ No implicit conversions.
 ```slop
 loadbearing LIMIT = 100✨
 slop score = 10✨
-score = score + 5✨
+score += 5✨
 loadbearing MAX = LIMIT + score✨
 ```
 
-Assignment is a statement, not an expression: `name = expression✨`. It updates the nearest existing variable. Assigning to a `loadbearing` binding is a runtime error (`cannot assign to loadbearing 'LIMIT'`); assigning to an undefined name is also a runtime error.
+Assignment is a statement, not an expression: `name = expression✨` or `name += expression✨`. It updates the nearest existing variable. For `+=`, the right-hand expression is evaluated first, then its value is added to the variable's current value; both values must be numbers or both strings. Assigning to a `loadbearing` binding is a runtime error (`cannot assign to loadbearing 'LIMIT'`); assigning to an undefined name is also a runtime error, as is combining incompatible types with `+=`.
 
 Every brace block is a lexical scope. Assignment searches the current scope, then each enclosing scope.
 
@@ -165,7 +165,7 @@ variableDecl   -> ( "slop" | "loadbearing" ) IDENTIFIER "=" expression "✨" ;
 
 statement      -> assignStmt | ifStmt | loopStmt | returnStmt
                 | block | expressionStmt ;
-assignStmt     -> IDENTIFIER "=" expression "✨" ;
+assignStmt     -> IDENTIFIER ( "=" | "+=" ) expression "✨" ;
 ifStmt         -> "vibe" expression block ( "nah" block )? ;
 loopStmt       -> "ralph" expression block ;
 returnStmt     -> "ship" expression "✨" ;
