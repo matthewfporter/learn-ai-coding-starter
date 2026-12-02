@@ -122,7 +122,7 @@ class Scanner:
             if ch == "”":
                 break
             if ch == "\\":
-                if self.at_end():
+                if self.at_end() or self.peek() == "\n":
                     raise LexicalError(self.line, "unterminated string")
                 escape = self.advance()
                 if escape not in ESCAPES:

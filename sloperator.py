@@ -29,6 +29,9 @@ def main(argv: list[str]) -> int:
     except OSError as error:
         print(f"could not read '{path}': {error.strerror}", file=sys.stderr)
         return 2
+    except UnicodeDecodeError:
+        print(f"could not read '{path}': not valid UTF-8", file=sys.stderr)
+        return 2
 
     error = check_program(source) if check else run_program(source, sys.stdout)
     if error is not None:

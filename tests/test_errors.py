@@ -93,3 +93,17 @@ def test_python_recursion_limit_is_reported_as_stack_overflow(monkeypatch: pytes
     monkeypatch.setattr(interpreter, "MAX_CALL_DEPTH", 10**9)
     source = "clanker forever(n) {\n    ship forever(n + 1)✨\n}\nforever(0)✨"
     assert run_source(source).stderr == "SlopLang runtime error at line 2: stack overflow\n"
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "hallucinate(" + "(" * 5000 + "1" + ")" * 5000 + ")✨",
+        "hallucinate(" + "-" * 30000 + "1)✨",
+        "{" * 10000 + "}" * 10000,
+    ],
+)
+def test_deep_nesting_is_a_syntax_error_not_a_traceback(source: str):
+    result = run_source("\n" + source)
+    assert result.exit_code == 1
+    assert result.stderr.startswith("SlopLang syntax error at line 2: nesting is too deep, found ")

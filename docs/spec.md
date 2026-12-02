@@ -57,7 +57,7 @@ There are no other reserved words, and no `break`, `continue`, `for`, or `else i
 
 ## Source Text
 
-UTF-8, case-sensitive. Identifiers match `[A-Za-z_][A-Za-z0-9_]*`. Spaces, tabs, and newlines are whitespace; newlines do not end statements.
+UTF-8, case-sensitive. A file that cannot be read or is not valid UTF-8 is reported as `could not read '<path>': ...` with exit status `2`. Identifiers match `[A-Za-z_][A-Za-z0-9_]*`. Spaces, tabs, and newlines are whitespace; newlines do not end statements.
 
 Emoji tokens are `✨` (U+2728), `✅` (U+2705), and `❌` (U+274C), each optionally followed by the variation selector U+FE0F, which some keyboards emit. `✨` must follow variable declarations, assignments, `ship`, and expression statements. It never follows a block's closing brace. `—` (U+2014) starts a comment that runs to end of line.
 
@@ -189,6 +189,8 @@ primary        -> NUMBER | STRING | "✅" | "❌"
 ## Errors
 
 The interpreter stops at the first lexical, syntax, or runtime error, writes the diagnostic to stderr, exits with status `1`, and never shows a Python traceback. Output produced before a runtime error stays on stdout.
+
+Expressions or blocks nested thousands of levels deep are a syntax error (`nesting is too deep`).
 
 ```text
 SlopLang lexical error at line 1: straight quotes are not supported, use “ and ” for strings

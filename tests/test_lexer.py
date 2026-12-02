@@ -91,6 +91,7 @@ def test_string_may_contain_em_dash_and_opening_quote():
         ("“abc\n”", 1, "unterminated string"),
         ("“a\\q”", 1, "unknown escape sequence '\\q'"),
         ("“a\\", 1, "unterminated string"),
+        ("“a\\\n”", 1, "unterminated string"),
         ("a & b", 1, "unexpected character '&', did you mean '&&'?"),
         ("a | b", 1, "unexpected character '|', did you mean '||'?"),
         ("a $ b", 1, "unexpected character '$'"),

@@ -34,8 +34,11 @@ class Parser:
 
     def parse(self) -> Program:
         statements: Program = []
-        while not self.at_end():
-            statements.append(self.top_level())
+        try:
+            while not self.at_end():
+                statements.append(self.top_level())
+        except RecursionError:
+            raise self.error(self.peek(), "nesting is too deep") from None
         return statements
 
     def top_level(self) -> Stmt:

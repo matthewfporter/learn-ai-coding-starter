@@ -70,3 +70,12 @@ def test_unknown_option_is_usage_error():
     completed = run_cli("--nope")
     assert completed.returncode == 2
     assert "unknown option '--nope'" in completed.stderr
+
+
+def test_non_utf8_file_is_a_read_error(tmp_path: Path):
+    program = tmp_path / "binary.slop"
+    program.write_bytes(b"\xff\xfe")
+    completed = run_cli(str(program))
+    assert completed.returncode == 2
+    assert completed.stdout == ""
+    assert completed.stderr == f"could not read '{program}': not valid UTF-8\n"
