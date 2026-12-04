@@ -19,6 +19,11 @@ def fails(source: str) -> str:
     ("expression", "expected"),
     [
         ("7 / 2", "3"),
+        ("-7 / 2", "-3"),
+        ("7 / -2", "-3"),
+        ("-7 / -2", "3"),
+        ("-8 / 2", "-4"),
+        ("-1 / 2", "0"),
         ("2 - 3 * 4", "-10"),
         ("(2 - 3) * 4", "-4"),
         ("--5", "5"),
@@ -58,6 +63,25 @@ def test_logical_operands_must_be_booleans():
     assert fails("hallucinate(✅ && 1)✨") == (
         "SlopLang runtime error at line 1: right operand of '&&' must be a boolean, got number"
     )
+
+
+def test_loadbearing_allows_reading_and_slop_still_reassigns():
+    source = """loadbearing LIMIT = 100✨
+slop score = 10✨
+score = score + 1✨
+hallucinate(score + LIMIT)✨"""
+    assert run(source) == "111\n"
+
+
+def test_inner_slop_may_shadow_a_loadbearing():
+    source = """loadbearing LIMIT = 100✨
+{
+    slop LIMIT = 1✨
+    LIMIT = 2✨
+    hallucinate(LIMIT)✨
+}
+hallucinate(LIMIT)✨"""
+    assert run(source) == "2\n100\n"
 
 
 def test_assignment_walks_up_the_scope_chain():
@@ -147,6 +171,14 @@ hallucinate(hallucinate)✨"""
     assert run(source) == "0\n-42\nstr\n✅\n❌\nnil\n<clanker f>\n<clanker hallucinate>\n"
 
 
+def test_hallucinate_accepts_any_number_of_arguments():
+    source = """clanker nothing() { }
+hallucinate()✨
+hallucinate(“x =”, 3)✨
+hallucinate(1, “two”, ✅, nothing())✨"""
+    assert run(source) == "\nx = 3\n1 two ✅ nil\n"
+
+
 def test_variation_selector_after_emoji_is_accepted():
     assert run("hallucinate(✅️)✨️\nhallucinate(❌️)✨️") == "✅\n❌\n"
 
@@ -201,6 +233,22 @@ ralph i < 100 {
 }
 hallucinate(n)✨"""
     assert run(source) == "1267650600228229401496703205376\n"
+
+
+def test_identifiers_allow_digits_after_the_first_character():
+    source = """clanker add2(base2, increment2) {
+    ship base2 + increment2✨
+}
+slop score2 = 40✨
+score2 = score2 + 2✨
+hallucinate(add2(score2, 1))✨"""
+    assert run(source) == "43\n"
+
+
+def test_identifiers_cannot_start_with_a_digit():
+    assert fails("slop 2score = 40✨") == (
+        "SlopLang syntax error at line 1: expected a variable name after 'slop', found '2'"
+    )
 
 
 def test_empty_program_produces_nothing():

@@ -59,11 +59,14 @@ class Interpreter:
 
     def execute(self, statement: Stmt) -> None:
         match statement:
-            case VarDecl(name, initializer, mutable):
+            case VarDecl(name, initializer, mutable, keyword):
                 value = self.evaluate(initializer)
-                self.environment.declare(name.lexeme, value, mutable, name.line)
-            case Assign(name, _, value_expr):
+                self.environment.declare(name.lexeme, value, mutable, name.line, keyword.lexeme)
+            case Assign(name, operator, value_expr):
                 value = self.evaluate(value_expr)
+                if operator.type is TokenType.PLUS_EQUAL:
+                    current = self.environment.get(name.lexeme, name.line)
+                    value = self.add(current, value, operator)
                 self.environment.assign(name.lexeme, value, name.line)
             case ExprStmt(expression):
                 self.evaluate(expression)
@@ -73,13 +76,12 @@ class Interpreter:
                 elif else_branch is not None:
                     self.execute_block(else_branch, Environment(self.environment))
             case While(condition, body):
-                self.execute_block(body, Environment(self.environment))
                 while self.condition(condition, "ralph"):
                     self.execute_block(body, Environment(self.environment))
             case Ship(_, value_expr):
                 raise ShipSignal(self.evaluate(value_expr))
             case Block():
-                self.execute_block(statement, Environment(self.globals))
+                self.execute_block(statement, Environment(self.environment))
             case FunctionDecl(name, _, _):
                 self.environment.declare(name.lexeme, SlopFunction(statement), False, name.line)
             case _:
@@ -118,7 +120,7 @@ class Interpreter:
                 return self.binary(self.evaluate(left), operator, self.evaluate(right))
             case Call(callee, paren, arguments):
                 function = self.evaluate(callee)
-                values = [self.evaluate(argument) for argument in arguments]
+                values = tuple(self.evaluate(argument) for argument in arguments)
                 return self.call(function, values, paren)
             case _:
                 raise NotImplementedError(f"unknown expression {expression!r}")
@@ -131,7 +133,14 @@ class Interpreter:
                     f"operand of unary '-' must be a number, got {type_name(operand)}",
                 )
             return -operand
-        raise SlopRuntimeError(operator.line, "unary '!' is not implemented")
+        if operator.type is TokenType.BANG:
+            if not isinstance(operand, bool):
+                raise SlopRuntimeError(
+                    operator.line,
+                    f"operand of unary '!' must be a boolean, got {type_name(operand)}",
+                )
+            return not operand
+        raise NotImplementedError(f"unknown unary operator {operator.type!r}")
 
     def logical(self, left_expr: Expr, operator: Token, right_expr: Expr) -> Value:
         left = self.evaluate(left_expr)
@@ -160,8 +169,9 @@ class Interpreter:
             case TokenType.BANG_EQUAL:
                 return not values_equal(left, right)
             case _:
-                pass
+                return self.numeric_binary(left, operator, right)
 
+    def numeric_binary(self, left: Value, operator: Token, right: Value) -> Value:
         if not (is_number(left) and is_number(right)):
             raise SlopRuntimeError(
                 operator.line,
@@ -174,7 +184,9 @@ class Interpreter:
             case TokenType.STAR:
                 return left * right
             case TokenType.SLASH:
-                return left // right
+                if right == 0:
+                    raise SlopRuntimeError(operator.line, "division by zero")
+                return truncating_divide(left, right)
             case TokenType.LESS:
                 return left < right
             case TokenType.LESS_EQUAL:
@@ -197,7 +209,7 @@ class Interpreter:
             f"got {type_name(left)} and {type_name(right)}",
         )
 
-    def call(self, function: Value, arguments: list[Value], paren: Token) -> Value:
+    def call(self, function: Value, arguments: tuple[Value, ...], paren: Token) -> Value:
         if isinstance(function, Builtin):
             return function.call(arguments, paren.line)
         if not isinstance(function, SlopFunction):
@@ -235,12 +247,18 @@ class Interpreter:
             self.environment = previous
             self.call_depth -= 1
 
-    def hallucinate(self, arguments: list[Value], line: int) -> Value:
-        if len(arguments) != 1:
-            raise SlopRuntimeError(line, "hallucinate expects 1 argument")
-        self.out.write(stringify(arguments[0]) + "\n")
+    def hallucinate(self, arguments: tuple[Value, ...], line: int) -> Value:
+        self.out.write(" ".join(stringify(argument) for argument in arguments) + "\n")
         return None
 
 
 def is_number(value: Value) -> TypeIs[int]:
     return isinstance(value, int) and not isinstance(value, bool)
+
+
+def truncating_divide(dividend: int, divisor: int) -> int:
+    """Integer division that truncates toward zero, like C, rather than flooring."""
+    quotient = dividend // divisor
+    if quotient < 0 and quotient * divisor != dividend:
+        quotient += 1
+    return quotient

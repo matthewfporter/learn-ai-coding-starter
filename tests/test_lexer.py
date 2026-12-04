@@ -47,6 +47,34 @@ def test_hallucinate_is_an_identifier_not_a_keyword():
     assert tokenize("hallucinate")[0].type is TokenType.IDENTIFIER
 
 
+def test_loadbearing_is_a_keyword():
+    assert types("loadbearing LIMIT = 100✨") == [
+        TokenType.LOADBEARING,
+        TokenType.IDENTIFIER,
+        TokenType.EQUAL,
+        TokenType.NUMBER,
+        TokenType.SPARKLES,
+        TokenType.EOF,
+    ]
+
+
+def test_identifiers_may_contain_digits_after_the_first_character():
+    tokens = tokenize("score2 _x9 a1B")
+    assert [(token.type, token.lexeme) for token in tokens[:-1]] == [
+        (TokenType.IDENTIFIER, "score2"),
+        (TokenType.IDENTIFIER, "_x9"),
+        (TokenType.IDENTIFIER, "a1B"),
+    ]
+
+
+def test_identifiers_cannot_start_with_a_digit():
+    tokens = tokenize("1score")
+    assert [(token.type, token.lexeme) for token in tokens[:-1]] == [
+        (TokenType.NUMBER, "1"),
+        (TokenType.IDENTIFIER, "score"),
+    ]
+
+
 def test_string_may_contain_em_dash_and_opening_quote():
     assert tokenize("“x — “y”")[0].literal == "x — “y"
 
@@ -63,8 +91,10 @@ def test_string_may_contain_em_dash_and_opening_quote():
         ("“abc\n”", 1, "unterminated string"),
         ("“a\\q”", 1, "unknown escape sequence '\\q'"),
         ("“a\\", 1, "unterminated string"),
+        ("“a\\\n”", 1, "unterminated string"),
         ("a & b", 1, "unexpected character '&', did you mean '&&'?"),
         ("a | b", 1, "unexpected character '|', did you mean '||'?"),
+        ("a $ b", 1, "unexpected character '$'"),
     ],
 )
 def test_lexical_errors(source: str, line: int, message: str):
@@ -73,3 +103,12 @@ def test_lexical_errors(source: str, line: int, message: str):
     assert info.value.line == line
     assert info.value.message == message
     assert str(info.value) == f"SlopLang lexical error at line {line}: {message}"
+
+
+def test_comment_does_not_shift_line_numbers():
+    # Regression: a comment used to consume its newline without counting it,
+    # so errors on the following line were reported one line too early.
+    with pytest.raises(LexicalError) as info:
+        tokenize("— a comment\n@ ")
+    assert info.value.line == 2
+    assert info.value.message == "unexpected character '@'"

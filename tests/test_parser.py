@@ -64,6 +64,11 @@ def test_slop_declaration():
     assert isinstance(declaration, VarDecl) and declaration.mutable
 
 
+def test_loadbearing_declaration_is_immutable():
+    (declaration,) = parse_source("loadbearing a = 1✨")
+    assert isinstance(declaration, VarDecl) and not declaration.mutable
+
+
 def test_control_flow_shapes():
     (conditional, loop) = parse_source("vibe ✅ { } nah { } ralph ❌ { }")
     assert isinstance(conditional, If) and conditional.else_branch is not None
@@ -80,8 +85,12 @@ def test_function_declaration():
 @pytest.mark.parametrize(
     ("source", "line", "message"),
     [
-        ("ship 1✨", 1, "ship is only allowed inside a clanker"),
-        ("{\n    clanker f() { }\n}", 2, "clanker declarations are only allowed at the top level"),
+        ("ship 1✨", 1, "ship is only allowed inside a clanker, found 'ship'"),
+        (
+            "{\n    clanker f() { }\n}",
+            2,
+            "clanker declarations are only allowed at the top level, found 'clanker'",
+        ),
         ("clanker f(a, a) { }", 1, "duplicate parameter name 'a'"),
         ("clanker f() { ship✨ }", 1, "expected an expression, found '✨'"),
         ("slop x = 1", 1, "expected ✨ after variable declaration, but reached end of file"),
