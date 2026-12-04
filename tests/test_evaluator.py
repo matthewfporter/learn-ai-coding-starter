@@ -19,6 +19,11 @@ def fails(source: str) -> str:
     ("expression", "expected"),
     [
         ("7 / 2", "3"),
+        ("-7 / 2", "-3"),
+        ("7 / -2", "-3"),
+        ("-7 / -2", "3"),
+        ("-8 / 2", "-4"),
+        ("-1 / 2", "0"),
         ("2 - 3 * 4", "-10"),
         ("(2 - 3) * 4", "-4"),
         ("--5", "5"),
@@ -58,6 +63,25 @@ def test_logical_operands_must_be_booleans():
     assert fails("hallucinate(✅ && 1)✨") == (
         "SlopLang runtime error at line 1: right operand of '&&' must be a boolean, got number"
     )
+
+
+def test_loadbearing_allows_reading_and_slop_still_reassigns():
+    source = """loadbearing LIMIT = 100✨
+slop score = 10✨
+score = score + 1✨
+hallucinate(score + LIMIT)✨"""
+    assert run(source) == "111\n"
+
+
+def test_inner_slop_may_shadow_a_loadbearing():
+    source = """loadbearing LIMIT = 100✨
+{
+    slop LIMIT = 1✨
+    LIMIT = 2✨
+    hallucinate(LIMIT)✨
+}
+hallucinate(LIMIT)✨"""
+    assert run(source) == "2\n100\n"
 
 
 def test_assignment_walks_up_the_scope_chain():
