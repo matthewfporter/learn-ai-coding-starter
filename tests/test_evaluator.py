@@ -4,15 +4,26 @@ from sloperator.runner import run_source
 
 
 def run(source: str) -> str:
+    """Run a program that must succeed; return its stdout."""
     result = run_source(source)
     assert result.stderr == "", result.stderr
+    assert result.exit_code == 0
     return result.stdout
 
 
-def fails(source: str) -> str:
+def fails(source: str, *, stdout: str = "") -> str:
+    """Run a program that must fail at runtime; return its stderr without the trailing newline."""
     result = run_source(source)
     assert result.exit_code == 1
+    assert result.stdout == stdout
     return result.stderr.rstrip("\n")
+
+
+def runtime_error(message: str, line: int = 1) -> str:
+    return f"SlopLang runtime error at line {line}: {message}"
+
+
+# --- Operators ---------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -56,13 +67,39 @@ def test_short_circuit_skips_right_operand():
     assert run("hallucinate(❌ && 1 / 0 == 0)✨\nhallucinate(✅ || 1 / 0 == 0)✨") == "❌\n✅\n"
 
 
-def test_logical_operands_must_be_booleans():
-    assert fails("hallucinate(1 && ✅)✨") == (
-        "SlopLang runtime error at line 1: left operand of '&&' must be a boolean, got number"
+def test_numbers_are_arbitrary_precision():
+    source = """slop n = 1✨
+slop i = 0✨
+ralph i < 100 {
+    n = n * 2✨
+    i = i + 1✨
+}
+hallucinate(n)✨"""
+    assert run(source) == "1267650600228229401496703205376\n"
+
+
+@pytest.mark.parametrize(
+    ("source", "message"),
+    [
+        ("hallucinate(-“a”)✨", "operand of unary '-' must be a number, got string"),
+        ("hallucinate(“a” < “b”)✨", "operands of '<' must be numbers, got string and string"),
+        ("hallucinate(1 - ✅)✨", "operands of '-' must be numbers, got number and boolean"),
+        ("hallucinate(1 && ✅)✨", "left operand of '&&' must be a boolean, got number"),
+        ("hallucinate(✅ && 1)✨", "right operand of '&&' must be a boolean, got number"),
+        ("ralph 0 { }", "ralph condition must be a boolean, got number"),
+    ],
+)
+def test_runtime_type_errors(source: str, message: str):
+    assert fails(source) == runtime_error(message)
+
+
+def test_calling_a_non_clanker_fails_after_evaluating_the_callee():
+    assert fails("hallucinate(1)(2)✨", stdout="1\n") == (
+        runtime_error("can only call clankers, got nil")
     )
-    assert fails("hallucinate(✅ && 1)✨") == (
-        "SlopLang runtime error at line 1: right operand of '&&' must be a boolean, got number"
-    )
+
+
+# --- Variables and scope -----------------------------------------------------
 
 
 def test_loadbearing_allows_reading_and_slop_still_reassigns():
@@ -105,6 +142,25 @@ hallucinate(i)✨"""
     assert run(source) == "3\n"
 
 
+def test_identifiers_allow_digits_after_the_first_character():
+    source = """clanker add2(base2, increment2) {
+    ship base2 + increment2✨
+}
+slop score2 = 40✨
+score2 = score2 + 2✨
+hallucinate(add2(score2, 1))✨"""
+    assert run(source) == "43\n"
+
+
+def test_identifiers_cannot_start_with_a_digit():
+    assert fails("slop 2score = 40✨") == (
+        "SlopLang syntax error at line 1: expected a variable name after 'slop', found '2'"
+    )
+
+
+# --- Functions ---------------------------------------------------------------
+
+
 def test_function_locals_do_not_leak_and_globals_are_visible():
     source = """slop total = 0✨
 clanker add(n) {
@@ -114,9 +170,7 @@ clanker add(n) {
 add(5)✨
 hallucinate(total)✨
 hallucinate(doubled)✨"""
-    result = run_source(source)
-    assert result.stdout == "10\n"
-    assert result.stderr == "SlopLang runtime error at line 8: undefined variable 'doubled'\n"
+    assert fails(source, stdout="10\n") == runtime_error("undefined variable 'doubled'", line=8)
 
 
 def test_parameters_are_local_and_mutable():
@@ -144,18 +198,48 @@ hallucinate(find())✨"""
     assert run(source) == "3\n"
 
 
-@pytest.mark.parametrize(
-    ("source", "message"),
-    [
-        ("hallucinate(-“a”)✨", "operand of unary '-' must be a number, got string"),
-        ("hallucinate(“a” < “b”)✨", "operands of '<' must be numbers, got string and string"),
-        ("hallucinate(1 - ✅)✨", "operands of '-' must be numbers, got number and boolean"),
-        ("ralph 0 { }", "ralph condition must be a boolean, got number"),
-        ("hallucinate(1)(2)✨", "can only call clankers, got nil"),
-    ],
-)
-def test_runtime_type_errors(source: str, message: str):
-    assert fails(source) == f"SlopLang runtime error at line 1: {message}"
+def test_functions_are_first_class_values():
+    source = """clanker twice(x) {
+    ship x * 2✨
+}
+slop f = twice✨
+hallucinate(f(21))✨
+hallucinate(f == twice)✨
+hallucinate(f == hallucinate)✨"""
+    assert run(source) == "42\n✅\n❌\n"
+
+
+def test_mutual_recursion():
+    source = """clanker is_even(n) {
+    vibe n == 0 {
+        ship ✅✨
+    }
+    ship is_odd(n - 1)✨
+}
+clanker is_odd(n) {
+    vibe n == 0 {
+        ship ❌✨
+    }
+    ship is_even(n - 1)✨
+}
+hallucinate(is_even(10))✨
+hallucinate(is_odd(7))✨
+hallucinate(is_even(7))✨"""
+    assert run(source) == "✅\n✅\n❌\n"
+
+
+def test_recursion_below_the_cap_works():
+    source = """clanker down(n) {
+    vibe n == 0 {
+        ship 0✨
+    }
+    ship 1 + down(n - 1)✨
+}
+hallucinate(down(400))✨"""
+    assert run(source) == "400\n"
+
+
+# --- Output ------------------------------------------------------------------
 
 
 def test_stringify_every_value_kind():
@@ -183,74 +267,5 @@ def test_variation_selector_after_emoji_is_accepted():
     assert run("hallucinate(✅️)✨️\nhallucinate(❌️)✨️") == "✅\n❌\n"
 
 
-def test_mutual_recursion():
-    source = """clanker is_even(n) {
-    vibe n == 0 {
-        ship ✅✨
-    }
-    ship is_odd(n - 1)✨
-}
-clanker is_odd(n) {
-    vibe n == 0 {
-        ship ❌✨
-    }
-    ship is_even(n - 1)✨
-}
-hallucinate(is_even(10))✨
-hallucinate(is_odd(7))✨
-hallucinate(is_even(7))✨"""
-    assert run(source) == "✅\n✅\n❌\n"
-
-
-def test_functions_are_first_class_values():
-    source = """clanker twice(x) {
-    ship x * 2✨
-}
-slop f = twice✨
-hallucinate(f(21))✨
-hallucinate(f == twice)✨
-hallucinate(f == hallucinate)✨"""
-    assert run(source) == "42\n✅\n❌\n"
-
-
-def test_recursion_below_the_cap_works():
-    source = """clanker down(n) {
-    vibe n == 0 {
-        ship 0✨
-    }
-    ship 1 + down(n - 1)✨
-}
-hallucinate(down(400))✨"""
-    assert run(source) == "400\n"
-
-
-def test_numbers_are_arbitrary_precision():
-    source = """slop n = 1✨
-slop i = 0✨
-ralph i < 100 {
-    n = n * 2✨
-    i = i + 1✨
-}
-hallucinate(n)✨"""
-    assert run(source) == "1267650600228229401496703205376\n"
-
-
-def test_identifiers_allow_digits_after_the_first_character():
-    source = """clanker add2(base2, increment2) {
-    ship base2 + increment2✨
-}
-slop score2 = 40✨
-score2 = score2 + 2✨
-hallucinate(add2(score2, 1))✨"""
-    assert run(source) == "43\n"
-
-
-def test_identifiers_cannot_start_with_a_digit():
-    assert fails("slop 2score = 40✨") == (
-        "SlopLang syntax error at line 1: expected a variable name after 'slop', found '2'"
-    )
-
-
 def test_empty_program_produces_nothing():
-    result = run_source("— nothing but a comment\n")
-    assert (result.stdout, result.stderr, result.exit_code) == ("", "", 0)
+    assert run("— nothing but a comment\n") == ""
